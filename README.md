@@ -1,11 +1,12 @@
 # PointVault
+[![CI](https://github.com/vitalii-prkh/pointvault/actions/workflows/ci.yml/badge.svg)](https://github.com/vitalii-prkh/pointvault/actions/workflows/ci.yml)
 
 PointVault is a loyalty points wallet API. Members earn points, redeem them for rewards, and generate activity
 events such as check-ins and purchases. It is an evidence project for building a production-style backend with
 NestJS and TypeScript, PostgreSQL for the double-entry points ledger, MongoDB for activity telemetry, and
 deployment to Azure with Docker, GitHub Actions and Application Insights.
 
-> **Status:** Phase 3. The API ships as a production Docker image, and the whole stack runs with one command.
+> **Status:** Phase 5. Every PR is tested in CI, and the tested images are published to GitHub Container Registry.
 
 ## Requirements
 
@@ -61,6 +62,7 @@ Run from the repo root.
 | `npm run stack:up`   | Build the API image and start the whole stack; waits until `/readyz` is green    |
 | `npm run stack:down` | Stop the whole stack                                                             |
 | `npm run stack:logs` | Follow the API container logs                                                    |
+| `npm run typecheck`  | Type-check every workspace (`tsc --noEmit`)                                      |
 
 The e2e suite uses the separate `pointvault_test` databases (`apps/api/.env.test`) and applies migrations to them
 itself, so it never touches dev data. Test levels and the choice of Vitest:
@@ -77,6 +79,22 @@ docker build -f apps/api/Dockerfile -t pointvault-api .
 - **runtime** (default): Node 24 Alpine, production dependencies only, runs as the non-root `node` user,
   `HEALTHCHECK` on `/healthz`, and shuts down cleanly on `SIGTERM`.
 - **migrate**: one-shot `prisma migrate deploy`. docker-compose runs it before the API starts.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main` and `v*` tags:
+
+1. Lint, type check, unit tests and build.
+2. E2e tests against PostgreSQL and MongoDB from `docker-compose.yml` (in parallel with 1).
+3. Build the API and migrate images, start the stack from them, run the stack tests, and on `main` and tags push
+   the same images to GitHub Container Registry.
+
+| Image                                       | Tags                                                      |
+| ------------------------------------------- | --------------------------------------------------------- |
+| `ghcr.io/vitalii-prkh/pointvault-api`       | `sha-<commit>`; `main`; on releases `X.Y.Z`, `X.Y`, `latest` |
+| `ghcr.io/vitalii-prkh/pointvault-migrate`   | the same                                                  |
+
+Registry and tagging decision: [ADR-003](docs/adr/ADR-003-registry-and-image-tags.md).
 
 ## API
 
@@ -115,5 +133,5 @@ Why PostgreSQL for points and MongoDB for events:
 - [x] **Phase 2:** PostgreSQL (Prisma) ledger, MongoDB (Mongoose) activity events, ADR-001
 - [x] **Phase 3:** Dockerfile, docker-compose, integration tests against the container stack
 - [x] **Phase 4:** AZ-900 certification
-- [ ] **Phase 5:** GitHub Actions CI: tests, Docker build, push to registry
+- [x] **Phase 5:** GitHub Actions CI: tests, Docker build, push to registry
 - [ ] **Phase 6:** Deploy to Azure, Application Insights custom metrics

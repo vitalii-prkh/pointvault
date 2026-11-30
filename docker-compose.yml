@@ -38,6 +38,7 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
       target: migrate
+    image: pointvault-migrate:local
     environment:
       DATABASE_URL: postgresql://pointvault:pointvault@postgres:5432/pointvault
     depends_on:

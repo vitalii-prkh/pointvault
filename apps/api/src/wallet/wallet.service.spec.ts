@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { WalletService } from './wallet.service.js';
+import { bonusAwarded, rewardRedeemed } from '../telemetry/metrics.js';
 
 // The happy paths run against a real database in the e2e tests. These cover the error mapping.
 describe('WalletService', () => {
@@ -75,6 +76,39 @@ describe('WalletService', () => {
       createdAt: createdAt.toISOString(),
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('redeem() counts the points as RewardRedeemed once committed', async () => {
+    const add = vi.spyOn(rewardRedeemed, 'add');
+    prisma.$transaction.mockResolvedValue({ entryId: 'entry-1' });
+
+    await service.redeem({ memberId, points: 10, rewardId: 'coffee' });
+
+    expect(add).toHaveBeenCalledExactlyOnceWith(10);
+  });
+
+  it('awardBonus() does not count a replayed Idempotency-Key as BonusAwarded again', async () => {
+    const add = vi.spyOn(bonusAwarded, 'add');
+    prisma.ledgerTransaction.findUnique.mockResolvedValue({
+      type: 'EARN',
+      entries: [
+        {
+          id: 'entry-1',
+          amount: 12,
+          balanceAfter: 12,
+          createdAt: new Date('2026-11-18T10:00:00.000Z'),
+          wallet: { memberId },
+        },
+      ],
+    });
+
+    await service.awardBonus(
+      { memberId, points: 12, reason: 'Purchase ord-1' },
+      'purchase:ord-1',
+    );
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
   });
 
   it('getBalance() throws 404 when the member has no wallet', async () => {

@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { HttpRouteInterceptor } from './telemetry/http-route.interceptor.js';
 
 export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix('api', { exclude: ['healthz', 'readyz'] });
@@ -10,6 +11,7 @@ export function configureApp(app: INestApplication): void {
       transform: true,
     }),
   );
+  app.useGlobalInterceptors(new HttpRouteInterceptor());
 }
 
 export function setupSwagger(app: INestApplication): void {

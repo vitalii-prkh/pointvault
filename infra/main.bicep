@@ -14,7 +14,7 @@ param imageTag string
 param registry string = 'ghcr.io/vitalii-prkh'
 
 @description('PostgreSQL major version.')
-param postgresVersion string = '17'
+param postgresVersion string = '18'
 
 @description('PostgreSQL admin password. Letters and digits only, so it goes into a URL without escaping.')
 @secure()

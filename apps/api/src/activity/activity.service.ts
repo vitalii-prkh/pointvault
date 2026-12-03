@@ -40,7 +40,7 @@ export class ActivityService {
     const bonusPoints = purchaseBonus(dto.amountMinor);
 
     if (bonusPoints > 0) {
-      await this.wallet.earn(
+      await this.wallet.awardBonus(
         {
           memberId: dto.memberId,
           points: bonusPoints,

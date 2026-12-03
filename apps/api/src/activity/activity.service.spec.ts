@@ -19,7 +19,7 @@ describe('ActivityService', () => {
   const memberId = '3f2b8a5e-6c1d-4e7a-9b0f-1a2b3c4d5e6f';
   const receivedAt = new Date('2026-11-18T10:00:00.000Z');
   const events = { create: vi.fn() };
-  const wallet = { earn: vi.fn() };
+  const wallet = { awardBonus: vi.fn() };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -45,7 +45,7 @@ describe('ActivityService', () => {
       currency: 'EUR',
     });
 
-    expect(wallet.earn).toHaveBeenCalledWith(
+    expect(wallet.awardBonus).toHaveBeenCalledWith(
       { memberId, points: 12, reason: 'Purchase ord-1' },
       'purchase:ord-1',
     );
@@ -63,7 +63,7 @@ describe('ActivityService', () => {
       currency: 'EUR',
     });
 
-    expect(wallet.earn).not.toHaveBeenCalled();
+    expect(wallet.awardBonus).not.toHaveBeenCalled();
     expect(events.create).toHaveBeenCalledOnce();
   });
 

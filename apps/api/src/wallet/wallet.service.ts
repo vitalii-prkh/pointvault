@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Counter } from '@opentelemetry/api';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EarnPointsDto } from './dto/earn-points.dto.js';
@@ -11,6 +12,7 @@ import { LedgerEntryType } from './dto/ledger-entry-type.enum.js';
 import { RedeemPointsDto } from './dto/redeem-points.dto.js';
 import { WalletBalanceResponseDto } from './dto/wallet-balance-response.dto.js';
 import { SYSTEM_WALLETS } from './system-wallets.js';
+import { bonusAwarded, rewardRedeemed } from '../telemetry/metrics.js';
 
 interface Posting {
   type: LedgerEntryType;
@@ -18,6 +20,10 @@ interface Posting {
   points: number;
   description: string;
   idempotencyKey?: string;
+  /**
+   * Business metric that counts the points, once the posting is committed. Replays aren't counted.
+   */
+  metric?: Counter;
 }
 
 @Injectable()
@@ -37,6 +43,23 @@ export class WalletService {
     });
   }
 
+  /**
+   * Same as earn(), but counted as the BonusAwarded metric. Used for purchase bonuses.
+   */
+  awardBonus(
+    dto: EarnPointsDto,
+    idempotencyKey: string,
+  ): Promise<LedgerEntryResponseDto> {
+    return this.post({
+      type: LedgerEntryType.EARN,
+      memberId: dto.memberId,
+      points: dto.points,
+      description: dto.reason,
+      idempotencyKey,
+      metric: bonusAwarded,
+    });
+  }
+
   redeem(
     dto: RedeemPointsDto,
     idempotencyKey?: string,
@@ -47,6 +70,7 @@ export class WalletService {
       points: dto.points,
       description: dto.rewardId,
       idempotencyKey,
+      metric: rewardRedeemed,
     });
   }
 
@@ -78,7 +102,7 @@ export class WalletService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const entry = await this.prisma.$transaction(async (tx) => {
         const wallet = await tx.wallet.findUnique({
           where: { memberId: p.memberId },
         });
@@ -135,6 +159,10 @@ export class WalletService {
 
         return this.toResponse(entry, p.type, p.memberId);
       });
+
+      p.metric?.add(p.points);
+
+      return entry;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         // P2025: the guarded update matched no row, so the balance was too low.

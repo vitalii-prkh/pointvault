@@ -7,6 +7,8 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateMemberDto } from './dto/create-member.dto.js';
 import { MemberResponseDto } from './dto/member-response.dto.js';
+import { ListMembersQueryDto } from './dto/list-members-query.dto.js';
+import { MemberPageDto } from './dto/member-page.dto.js';
 
 @Injectable()
 export class MembersService {
@@ -36,6 +38,60 @@ export class MembersService {
 
       throw error;
     }
+  }
+
+  /**
+   * Newest first. The cursor is the last member's id, so members created while paging don't shift the pages.
+   */
+  async list(query: ListMembersQueryDto): Promise<MemberPageDto> {
+    const members = await this.prisma.member.findMany({
+      where: query.search
+        ? {
+            OR: [
+              {
+                email: {
+                  contains: query.search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                displayName: {
+                  contains: query.search,
+                  mode: 'insensitive',
+                },
+              },
+            ],
+          }
+        : undefined,
+      include: {
+        wallet: {
+          select: {
+            balance: true,
+          },
+        },
+      },
+      orderBy: [
+        {
+          createdAt: 'desc',
+        },
+        {
+          id: 'desc',
+        },
+      ],
+      // One extra row tells whether there is a next page.
+      take: query.limit + 1,
+      ...(query.cursor && { cursor: { id: query.cursor }, skip: 1 }),
+    });
+    const page = members.slice(0, query.limit);
+
+    return {
+      items: page.map((member) =>
+        Object.assign(this.toResponse(member), {
+          balance: member.wallet?.balance ?? 0,
+        }),
+      ),
+      nextCursor: members.length > query.limit ? page.at(-1)!.id : null,
+    };
   }
 
   async findOne(id: string): Promise<MemberResponseDto> {

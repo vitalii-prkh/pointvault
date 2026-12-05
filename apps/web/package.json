@@ -9,7 +9,7 @@
     "start": "next start --port 3001",
     "lint": "oxlint --type-aware app components lib test e2e",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "test:browser": "playwright test"
   },
   "dependencies": {

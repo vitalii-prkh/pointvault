@@ -139,3 +139,68 @@ jobs:
           for tag in $TAGS; do
             docker push "$tag"
           done
+
+
+  deploy:
+    name: Deploy to Azure
+    needs: [image]
+    # Only release tags deploy. The `production` environment only accepts v* tags too (section 7).
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.api-url }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # lets azure/login swap the GitHub OIDC token for an Azure token, no stored credentials
+    env:
+      RESOURCE_GROUP: rg-pointvault-prod
+      MIGRATE_JOB: caj-pointvault-migrate
+    steps:
+      - uses: actions/checkout@v7
+      - name: Image tag from the release tag (v0.5.0 -> 0.5.0)
+        run: echo "IMAGE_TAG=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Migrations first, with the new migrate image, so the new API never starts against an old schema.
+      - name: Run database migrations
+        run: |
+          az containerapp job update -g "$RESOURCE_GROUP" -n "$MIGRATE_JOB" \
+            --image "ghcr.io/${{ github.repository_owner }}/pointvault-migrate:$IMAGE_TAG" --output none
+          execution=$(az containerapp job start -g "$RESOURCE_GROUP" -n "$MIGRATE_JOB" --query name -o tsv)
+          echo "Started $execution"
+          for _ in $(seq 60); do
+            status=$(az containerapp job execution show -g "$RESOURCE_GROUP" -n "$MIGRATE_JOB" \
+              --job-execution-name "$execution" --query properties.status -o tsv)
+            echo "$status"
+            case "$status" in
+              Succeeded) exit 0 ;;
+              Failed | Stopped | Degraded) exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "Timed out waiting for $execution"
+          exit 1
+
+      - name: Deploy infrastructure and the API
+        id: deploy
+        env:
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          api_url=$(az deployment group create -g "$RESOURCE_GROUP" -n "release-$IMAGE_TAG" \
+            -p infra/main.bicepparam --query properties.outputs.apiUrl.value -o tsv)
+          echo "api-url=$api_url" >> "$GITHUB_OUTPUT"
+
+      # The app scales to zero, so the first request may wait for a cold start.
+      - name: Smoke test
+        env:
+          API_URL: ${{ steps.deploy.outputs.api-url }}
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors "$API_URL/readyz"

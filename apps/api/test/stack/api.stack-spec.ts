@@ -109,4 +109,32 @@ describe(`API container stack (${BASE_URL})`, () => {
       .expect(202);
     expect(res.body).toHaveProperty('eventId');
   });
+
+  it('serves the operator read views: member list, ledger history, activity feed', async () => {
+    const memberId = await createMember();
+    await earn(memberId, 40).expect(201);
+    await api()
+      .post('/api/activity/check-in')
+      .send({ memberId, locationId: 'store-2' })
+      .expect(202);
+
+    const members = await api()
+      .get('/api/members')
+      .query({ limit: 5 })
+      .expect(200);
+    expect(members.body.items).toContainEqual(
+      expect.objectContaining({ id: memberId, balance: 40 }),
+    );
+
+    const entries = await api()
+      .get(`/api/wallet/${memberId}/entries`)
+      .expect(200);
+    expect(entries.body.items).toMatchObject([{ type: 'EARN', points: 40 }]);
+
+    const activity = await api()
+      .get('/api/activity')
+      .query({ memberId })
+      .expect(200);
+    expect(activity.body).toMatchObject([{ type: 'check-in' }]);
+  });
 });

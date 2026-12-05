@@ -10,6 +10,8 @@ import {
   ActivityEvent,
   ActivityEventType,
 } from './schemas/activity-event.schema.js';
+import { ActivityEventResponseDto } from './dto/activity-event-response.dto.js';
+import { ListActivityQueryDto } from './dto/list-activity-query.dto.js';
 
 /**
  * 1 point per whole currency unit spent, e.g. 12.99 EUR (1299 minor units) earns 12 points.
@@ -58,6 +60,30 @@ export class ActivityService {
       { orderId, amountMinor, currency },
       bonusPoints,
     );
+  }
+
+  /**
+   * The member's latest events, newest first. An unknown member simply has none. No cursor: the console shows
+   * recent activity, and keyset pagination on Cosmos DB would need another compound index.
+   */
+  async latest(
+    query: ListActivityQueryDto,
+  ): Promise<ActivityEventResponseDto[]> {
+    const events = await this.events
+      .find({ memberId: query.memberId })
+      .sort({ receivedAt: -1 })
+      .limit(query.limit)
+      .lean()
+      .exec();
+
+    return events.map((event) => ({
+      eventId: event.eventId,
+      type: event.type,
+      memberId: event.memberId,
+      payload: event.payload,
+      bonusPoints: event.bonusPoints,
+      receivedAt: event.receivedAt.toISOString(),
+    }));
   }
 
   private async record(

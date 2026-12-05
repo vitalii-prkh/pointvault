@@ -13,6 +13,8 @@ import { RedeemPointsDto } from './dto/redeem-points.dto.js';
 import { WalletBalanceResponseDto } from './dto/wallet-balance-response.dto.js';
 import { SYSTEM_WALLETS } from './system-wallets.js';
 import { bonusAwarded, rewardRedeemed } from '../telemetry/metrics.js';
+import { PageQueryDto } from '../common/dto/page-query.dto.js';
+import { LedgerHistoryPageDto } from './dto/ledger-history.dto.js';
 
 interface Posting {
   type: LedgerEntryType;
@@ -29,6 +31,59 @@ interface Posting {
 @Injectable()
 export class WalletService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * The member's ledger entries, newest first, each with the reason or reward of its transaction.
+   */
+  async history(
+    memberId: string,
+    query: PageQueryDto,
+  ): Promise<LedgerHistoryPageDto> {
+    const wallet = await this.prisma.wallet.findUnique({ where: { memberId } });
+
+    if (!wallet) {
+      throw new NotFoundException('Member has no wallet');
+    }
+
+    const entries = await this.prisma.ledgerEntry.findMany({
+      where: {
+        walletId: wallet.id,
+      },
+      include: {
+        transaction: {
+          select: {
+            type: true,
+            description: true,
+          },
+        },
+      },
+      orderBy: [
+        {
+          createdAt: 'desc',
+        },
+        {
+          id: 'desc',
+        },
+      ],
+      take: query.limit + 1,
+      ...(query.cursor && { cursor: { id: query.cursor }, skip: 1 }),
+    });
+    const page = entries.slice(0, query.limit);
+
+    return {
+      items: page.map((entry) =>
+        Object.assign(
+          this.toResponse(
+            entry,
+            entry.transaction.type as LedgerEntryType,
+            memberId,
+          ),
+          { description: entry.transaction.description },
+        ),
+      ),
+      nextCursor: entries.length > query.limit ? page.at(-1)!.id : null,
+    };
+  }
 
   earn(
     dto: EarnPointsDto,

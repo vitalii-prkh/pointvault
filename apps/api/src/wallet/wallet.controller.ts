@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -21,6 +22,8 @@ import { LedgerEntryResponseDto } from './dto/ledger-entry-response.dto.js';
 import { RedeemPointsDto } from './dto/redeem-points.dto.js';
 import { WalletBalanceResponseDto } from './dto/wallet-balance-response.dto.js';
 import { WalletService } from './wallet.service.js';
+import { PageQueryDto } from '../common/dto/page-query.dto.js';
+import { LedgerHistoryPageDto } from './dto/ledger-history.dto.js';
 
 const IdempotencyHeader = ApiHeader({
   name: 'Idempotency-Key',
@@ -33,6 +36,19 @@ const IdempotencyHeader = ApiHeader({
 @Controller('wallet')
 export class WalletController {
   constructor(private readonly wallet: WalletService) {}
+
+  @Get(':memberId/entries')
+  @ApiOkResponse({ type: LedgerHistoryPageDto })
+  @ApiBadRequestResponse({
+    description: 'memberId is not a valid UUID, or invalid query parameters',
+  })
+  @ApiNotFoundResponse({ description: 'Member has no wallet' })
+  history(
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+    @Query() query: PageQueryDto,
+  ): Promise<LedgerHistoryPageDto> {
+    return this.wallet.history(memberId, query);
+  }
 
   @Post('earn')
   @IdempotencyHeader

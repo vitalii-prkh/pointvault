@@ -24,7 +24,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "openapi": "nest build && node dist/openapi.js ../../packages/shared/openapi.json"
   },
   "dependencies": {
     "@azure/monitor-opentelemetry": "^1.21.0",

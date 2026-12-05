@@ -16,6 +16,7 @@
     "stack:down": "docker compose down",
     "stack:logs": "docker compose logs -f api",
     "test:stack": "npm run test:stack --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "api:contract": "npm run openapi -w apps/api && npm run generate -w packages/shared"
   }
 }

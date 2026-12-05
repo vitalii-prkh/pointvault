@@ -1,0 +1,1070 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "ReadinessController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Postgres and MongoDB are reachable\n\nThe Health Check is successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/TerminusHealthCheckResult"
+                    }
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "ok",
+                        "degraded"
+                      ],
+                      "example": "ok"
+                    },
+                    "error": {
+                      "example": {}
+                    },
+                    "details": {
+                      "example": {
+                        "database": {
+                          "status": "up",
+                          "responseTime": 12
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "At least one database is down\n\nThe Health Check is not successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/TerminusHealthCheckResult"
+                    }
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "error",
+                        "shutting_down"
+                      ],
+                      "example": "error"
+                    },
+                    "error": {
+                      "example": {
+                        "redis": {
+                          "status": "down",
+                          "message": "Could not connect",
+                          "responseTime": 3005
+                        }
+                      }
+                    },
+                    "details": {
+                      "example": {
+                        "database": {
+                          "status": "up",
+                          "responseTime": 12
+                        },
+                        "redis": {
+                          "status": "down",
+                          "message": "Could not connect",
+                          "responseTime": 3005
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ready to take traffic: both databases answer a ping.",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/members": {
+      "post": {
+        "operationId": "MembersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMemberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed"
+          },
+          "409": {
+            "description": "Email already registered"
+          }
+        },
+        "tags": [
+          "members"
+        ]
+      },
+      "get": {
+        "operationId": "MembersController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Page size",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive match on email or display name",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` from the previous page",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters"
+          }
+        },
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/members/{id}": {
+      "get": {
+        "operationId": "MembersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member not found"
+          }
+        },
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/wallet/{memberId}/entries": {
+      "get": {
+        "operationId": "WalletController_history",
+        "parameters": [
+          {
+            "name": "memberId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Page size",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` from the previous page",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerHistoryPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "memberId is not a valid UUID, or invalid query parameters"
+          },
+          "404": {
+            "description": "Member has no wallet"
+          }
+        },
+        "tags": [
+          "wallet"
+        ]
+      }
+    },
+    "/api/wallet/earn": {
+      "post": {
+        "operationId": "WalletController_earn",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "required": false,
+            "in": "header",
+            "description": "Client-generated key. A retry with the same key returns the original entry instead of applying it twice.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EarnPointsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerEntryResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed"
+          },
+          "404": {
+            "description": "Member has no wallet"
+          },
+          "409": {
+            "description": "Idempotency-Key reused for a different request"
+          }
+        },
+        "tags": [
+          "wallet"
+        ]
+      }
+    },
+    "/api/wallet/redeem": {
+      "post": {
+        "operationId": "WalletController_redeem",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "required": false,
+            "in": "header",
+            "description": "Client-generated key. A retry with the same key returns the original entry instead of applying it twice.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedeemPointsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerEntryResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed"
+          },
+          "404": {
+            "description": "Member has no wallet"
+          },
+          "409": {
+            "description": "Insufficient balance, or Idempotency-Key reused for a different request"
+          }
+        },
+        "tags": [
+          "wallet"
+        ]
+      }
+    },
+    "/api/wallet/{memberId}": {
+      "get": {
+        "operationId": "WalletController_getBalance",
+        "parameters": [
+          {
+            "name": "memberId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletBalanceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "memberId is not a valid UUID"
+          },
+          "404": {
+            "description": "Member has no wallet"
+          }
+        },
+        "tags": [
+          "wallet"
+        ]
+      }
+    },
+    "/api/activity": {
+      "get": {
+        "operationId": "ActivityController_latest",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many of the latest events to return",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "memberId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityEventResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "memberId is missing or not a UUID"
+          }
+        },
+        "tags": [
+          "activity"
+        ]
+      }
+    },
+    "/api/activity/check-in": {
+      "post": {
+        "operationId": "ActivityController_checkIn",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityAcceptedResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed"
+          }
+        },
+        "tags": [
+          "activity"
+        ]
+      }
+    },
+    "/api/activity/purchase": {
+      "post": {
+        "operationId": "ActivityController_purchase",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityAcceptedResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed"
+          },
+          "404": {
+            "description": "Member has no wallet"
+          }
+        },
+        "tags": [
+          "activity"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "PointVault API",
+    "description": "Loyalty points wallet & member activity API",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "HealthResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Always \"ok\" when the process is up",
+            "enum": [
+              "ok"
+            ]
+          },
+          "uptimeSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "uptimeSeconds"
+        ]
+      },
+      "TerminusHealthIndicatorResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "degraded",
+              "down"
+            ],
+            "description": "The status of this health indicator"
+          },
+          "responseTime": {
+            "type": "number",
+            "description": "Time the health indicator took to respond, in ms"
+          },
+          "cachedResponse": {
+            "type": "boolean",
+            "description": "Whether this result was served from the cache"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "TerminusHealthCheckResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "error",
+              "ok",
+              "degraded",
+              "shutting_down"
+            ],
+            "example": "ok"
+          },
+          "info": {
+            "type": "object",
+            "additionalProperties": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/TerminusHealthIndicatorResult"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              ]
+            },
+            "example": {
+              "database": {
+                "status": "up",
+                "responseTime": 12
+              }
+            },
+            "nullable": true
+          },
+          "error": {
+            "type": "object",
+            "additionalProperties": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/TerminusHealthIndicatorResult"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              ]
+            },
+            "example": {},
+            "nullable": true
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/TerminusHealthIndicatorResult"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              ]
+            },
+            "example": {
+              "database": {
+                "status": "up",
+                "responseTime": 12
+              }
+            }
+          }
+        },
+        "required": [
+          "status",
+          "details"
+        ]
+      },
+      "CreateMemberDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Unique per member",
+            "format": "email"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "email",
+          "displayName"
+        ]
+      },
+      "MemberResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO-8601 timestamp"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "displayName",
+          "createdAt"
+        ]
+      },
+      "MemberSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO-8601 timestamp"
+          },
+          "balance": {
+            "type": "number",
+            "description": "Current wallet balance in points"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "displayName",
+          "createdAt",
+          "balance"
+        ]
+      },
+      "MemberPageDto": {
+        "type": "object",
+        "properties": {
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `cursor` to get the next page; null on the last page"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "nextCursor",
+          "items"
+        ]
+      },
+      "LedgerEntryType": {
+        "type": "string",
+        "enum": [
+          "EARN",
+          "REDEEM"
+        ]
+      },
+      "LedgerHistoryItemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerEntryType"
+              }
+            ]
+          },
+          "description": {
+            "type": "string",
+            "description": "The earn reason or the redeemed reward id"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          },
+          "balanceAfter": {
+            "type": "number",
+            "description": "Wallet balance after this entry was applied"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO-8601 timestamp"
+          }
+        },
+        "required": [
+          "type",
+          "description",
+          "entryId",
+          "memberId",
+          "points",
+          "balanceAfter",
+          "createdAt"
+        ]
+      },
+      "LedgerHistoryPageDto": {
+        "type": "object",
+        "properties": {
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `cursor` to get the next page; null on the last page"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerHistoryItemDto"
+            }
+          }
+        },
+        "required": [
+          "nextCursor",
+          "items"
+        ]
+      },
+      "EarnPointsDto": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "description": "Member receiving the points",
+            "format": "uuid"
+          },
+          "points": {
+            "type": "number",
+            "description": "Points to add (positive integer)",
+            "maximum": 1000000,
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the points were awarded, e.g. \"Welcome bonus\"",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "memberId",
+          "points",
+          "reason"
+        ]
+      },
+      "LedgerEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerEntryType"
+              }
+            ]
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          },
+          "balanceAfter": {
+            "type": "number",
+            "description": "Wallet balance after this entry was applied"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO-8601 timestamp"
+          }
+        },
+        "required": [
+          "type",
+          "entryId",
+          "memberId",
+          "points",
+          "balanceAfter",
+          "createdAt"
+        ]
+      },
+      "RedeemPointsDto": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "points": {
+            "type": "number",
+            "description": "Points to spend (positive integer)",
+            "maximum": 1000000,
+            "minimum": 1
+          },
+          "rewardId": {
+            "type": "string",
+            "description": "Reward being redeemed",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "memberId",
+          "points",
+          "rewardId"
+        ]
+      },
+      "WalletBalanceResponseDto": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "number",
+            "description": "Current points balance"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO-8601 timestamp of the last balance change"
+          }
+        },
+        "required": [
+          "memberId",
+          "balance",
+          "updatedAt"
+        ]
+      },
+      "ActivityEventType": {
+        "type": "string",
+        "enum": [
+          "check-in",
+          "purchase"
+        ]
+      },
+      "ActivityEventResponseDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActivityEventType"
+              }
+            ]
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Event-specific fields, e.g. `orderId`, `amountMinor` and `currency` for a purchase"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "bonusPoints": {
+            "type": "number",
+            "description": "Points awarded for this event, if any"
+          },
+          "receivedAt": {
+            "type": "string",
+            "description": "ISO-8601 timestamp"
+          }
+        },
+        "required": [
+          "type",
+          "payload",
+          "eventId",
+          "memberId",
+          "receivedAt"
+        ]
+      },
+      "CheckInDto": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationId": {
+            "type": "string",
+            "description": "Store / venue identifier (optional)",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "memberId"
+        ]
+      },
+      "ActivityAcceptedResponseDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "description": "ISO-8601 timestamp"
+          }
+        },
+        "required": [
+          "eventId",
+          "acceptedAt"
+        ]
+      },
+      "PurchaseDto": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "description": "External order reference",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "amountMinor": {
+            "type": "number",
+            "description": "Amount in minor units (cents), so there are no floating-point money errors",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO-4217 code, e.g. \"EUR\""
+          }
+        },
+        "required": [
+          "memberId",
+          "orderId",
+          "amountMinor",
+          "currency"
+        ]
+      }
+    }
+  }
+}

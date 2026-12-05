@@ -1,0 +1,20 @@
+{
+  "name": "@pointvault/shared",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "The API contract (openapi.json), the TypeScript types generated from it, and a typed client",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "npx --yes openapi-typescript@7.13.0 openapi.json -o src/generated/api.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}

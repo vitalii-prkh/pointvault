@@ -1,4 +1,5 @@
 # PointVault
+
 [![CI](https://github.com/vitalii-prkh/pointvault/actions/workflows/ci.yml/badge.svg)](https://github.com/vitalii-prkh/pointvault/actions/workflows/ci.yml)
 
 PointVault is a loyalty points wallet API. Members earn points, redeem them for rewards, and generate activity
@@ -6,7 +7,7 @@ events such as check-ins and purchases. It is an evidence project for building a
 NestJS and TypeScript, PostgreSQL for the double-entry points ledger, MongoDB for activity telemetry, and
 deployment to Azure with Docker, GitHub Actions and Application Insights.
 
-> **Status:** Phase 5. Every PR is tested in CI, and the tested images are published to GitHub Container Registry.
+> **Status:** Phase 6. Every release deploys to Azure Container Apps, with telemetry in Application Insights.
 
 ## Requirements
 
@@ -89,12 +90,36 @@ docker build -f apps/api/Dockerfile -t pointvault-api .
 3. Build the API and migrate images, start the stack from them, run the stack tests, and on `main` and tags push
    the same images to GitHub Container Registry.
 
-| Image                                       | Tags                                                      |
-| ------------------------------------------- | --------------------------------------------------------- |
-| `ghcr.io/vitalii-prkh/pointvault-api`       | `sha-<commit>`; `main`; on releases `X.Y.Z`, `X.Y`, `latest` |
-| `ghcr.io/vitalii-prkh/pointvault-migrate`   | the same                                                  |
+| Image                                     | Tags                                                         |
+| ----------------------------------------- | ------------------------------------------------------------ |
+| `ghcr.io/vitalii-prkh/pointvault-api`     | `sha-<commit>`; `main`; on releases `X.Y.Z`, `X.Y`, `latest` |
+| `ghcr.io/vitalii-prkh/pointvault-migrate` | the same                                                     |
 
 Registry and tagging decision: [ADR-003](docs/adr/ADR-003-registry-and-image-tags.md).
+
+## Deployment
+
+Releases (`v*` tags) deploy to Azure from CI, after the tests pass and the images are pushed:
+
+1. Run `prisma migrate deploy` with the release's migrate image, as a Container Apps job.
+2. Deploy `infra/main.bicep` with the release's image tag: Container Apps, PostgreSQL Flexible Server, Cosmos DB
+   for MongoDB, Application Insights.
+3. Smoke-test `/readyz` on the public URL.
+
+GitHub logs in to Azure with OIDC, so no Azure credential is stored, and only from the `production` environment,
+which accepts only `v*` tags.
+
+Live API: <https://ca-pointvault-api.thankfulfield-dc549f93.polandcentral.azurecontainerapps.io/docs>.
+It scales to zero, so the first request after a pause takes a few seconds.
+
+Application Insights receives requests by route, PostgreSQL and MongoDB dependencies, and two business metrics:
+
+| Metric           | Value                                                  |
+| ---------------- | ------------------------------------------------------ |
+| `RewardRedeemed` | Points redeemed, counted once per committed redemption |
+| `BonusAwarded`   | Purchase bonus points, counted once per order          |
+
+Hosting decisions: [ADR-004](docs/adr/ADR-004-azure-hosting.md).
 
 ## API
 
@@ -121,7 +146,7 @@ entry instead of applying it twice; the same key with a different request return
 ```
 apps/api     NestJS REST API, Prisma schema and migrations, Dockerfile
 docs/adr     Architecture decision records
-infra        Database init scripts for docker-compose
+infra        Bicep for Azure, database init scripts for docker-compose
 ```
 
 Why PostgreSQL for points and MongoDB for events:
@@ -134,4 +159,4 @@ Why PostgreSQL for points and MongoDB for events:
 - [x] **Phase 3:** Dockerfile, docker-compose, integration tests against the container stack
 - [x] **Phase 4:** AZ-900 certification
 - [x] **Phase 5:** GitHub Actions CI: tests, Docker build, push to registry
-- [ ] **Phase 6:** Deploy to Azure, Application Insights custom metrics
+- [x] **Phase 6:** Deploy to Azure, Application Insights custom metrics

@@ -10,3 +10,13 @@ apps/api/src/generated
 apps/api/*.tsbuildinfo
 apps/api/.env
 apps/api/.env.*
+
+!apps/web
+apps/web/node_modules
+apps/web/.next
+apps/web/test-results
+apps/web/playwright-report
+apps/web/*.tsbuildinfo
+apps/web/.env*
+!packages/shared
+packages/shared/node_modules

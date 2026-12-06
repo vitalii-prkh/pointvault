@@ -1,5 +1,5 @@
 # Local stack. `npm run db:up` starts only the databases (for `npm run dev:api` and the e2e tests);
-# `npm run stack:up` also builds and starts the API container.
+# `npm run stack:up` also builds and starts the API and the web console.
 name: pointvault
 
 services:
@@ -74,6 +74,21 @@ services:
       timeout: 3s
       start_period: 20s
       retries: 10
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: runtime
+    image: pointvault-web:local
+    environment:
+      API_URL: http://api:3000
+    ports:
+      - '${WEB_PORT:-3001}:3001'
+    depends_on:
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

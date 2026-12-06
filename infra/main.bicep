@@ -1,16 +1,16 @@
 // PointVault on Azure, everything in one resource group:
-//   Container Apps (API + one-shot migration job), PostgreSQL Flexible Server, Cosmos DB for MongoDB,
-//   Log Analytics + Application Insights.
+//   Container Apps (API, operator console, one-shot migration job), PostgreSQL Flexible Server,
+//   Cosmos DB for MongoDB, Log Analytics + Application Insights.
 // Deploy (main.bicepparam reads IMAGE_TAG, POSTGRES_ADMIN_PASSWORD and ALERT_EMAIL from the environment):
 //   az deployment group create -g rg-pointvault-prod -p infra/main.bicepparam
 
 @description('Region for every resource. Defaults to the resource group\'s region.')
 param location string = resourceGroup().location
 
-@description('Tag of both images, e.g. 0.5.0. The API and the migration job always run the same version.')
+@description('Tag of all three images, e.g. 0.6.0. The API, the console and the migration job run the same version.')
 param imageTag string
 
-@description('Registry namespace that holds pointvault-api and pointvault-migrate.')
+@description('Registry namespace that holds pointvault-api, pointvault-web and pointvault-migrate.')
 param registry string = 'ghcr.io/vitalii-prkh'
 
 @description('PostgreSQL major version.')
@@ -227,6 +227,61 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
   }
 }
 
+// The operator console. It calls the API server-side through the API's public URL; the browser never does.
+resource web 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-pointvault-web'
+  location: location
+  tags: tags
+  properties: {
+    managedEnvironmentId: env.id
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 3001
+        allowInsecure: false
+      }
+      secrets: [
+        { name: 'appinsights-connection-string', value: appInsights.properties.ConnectionString }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'web'
+          image: '${registry}/pointvault-web:${imageTag}'
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: [
+            { name: 'API_URL', value: 'https://${api.properties.configuration.ingress.fqdn}' }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
+            { name: 'OTEL_SERVICE_NAME', value: 'pointvault-web' }
+          ]
+          probes: [
+            {
+              type: 'Startup'
+              httpGet: { path: '/healthz', port: 3001 }
+              periodSeconds: 2
+              failureThreshold: 30
+            }
+            {
+              type: 'Liveness'
+              httpGet: { path: '/healthz', port: 3001 }
+              periodSeconds: 10
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 1
+      }
+    }
+  }
+}
+
 resource migrate 'Microsoft.App/jobs@2024-03-01' = {
   name: 'caj-pointvault-migrate'
   location: location
@@ -312,4 +367,5 @@ resource failedRequestsAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
 }
 
 output apiUrl string = 'https://${api.properties.configuration.ingress.fqdn}'
+output webUrl string = 'https://${web.properties.configuration.ingress.fqdn}'
 output postgresHost string = postgresHost

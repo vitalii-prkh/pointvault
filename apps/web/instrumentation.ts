@@ -9,6 +9,12 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs' && connectionString) {
     const { useAzureMonitor } = await import('@azure/monitor-opentelemetry');
 
-    useAzureMonitor({ azureMonitorExporterOptions: { connectionString } });
+    useAzureMonitor({
+      azureMonitorExporterOptions: { connectionString },
+      // Keep every trace. The default (5 traces/s, counted per span, decided separately
+      // in each app) drops parts of a page's trace. Traffic here is far too low for sampling to matter.
+      tracesPerSecond: 0,
+      samplingRatio: 1,
+    });
   }
 }

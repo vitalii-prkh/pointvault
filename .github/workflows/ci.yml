@@ -1,5 +1,6 @@
-# Every PR: lint, types, unit, e2e, then build the image and run the stack tests against it.
+# Every PR: lint, types, unit, e2e, then build the images and run the stack and browser tests against them.
 # Push to main or a v* tag: the same, then push the tested images to GitHub Container Registry.
+# A v* tag also deploys them to Azure.
 name: CI
 
 on:
@@ -31,6 +32,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # packages/shared holds the API contract and the types generated from it. Regenerate both from the code:
+      # any difference means the API changed without updating the contract.
+      - name: API contract is up to date
+        run: |
+          npm run api:contract
+          git diff --exit-code -- packages/shared
 
   e2e:
     name: E2E tests (PostgreSQL, MongoDB)
@@ -86,6 +93,12 @@ jobs:
           images: ${{ env.REGISTRY }}/pointvault-migrate
           tags: ${{ env.TAG_RULES }}
           flavor: latest=false
+      - id: meta-web
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/pointvault-web
+          tags: ${{ env.TAG_RULES }}
+          flavor: latest=false
 
       # Build once, load into the local Docker engine, test that exact image, then push it. No rebuild after tests.
       - name: Build migrate image
@@ -116,12 +129,36 @@ jobs:
           labels: ${{ steps.meta-api.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Build web image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          target: runtime
+          load: true
+          provenance: false
+          tags: |
+            pointvault-web:local
+            ${{ steps.meta-web.outputs.tags }}
+          labels: ${{ steps.meta-web.outputs.labels }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
 
       - name: Start the stack from the built images
         run: docker compose up -d --wait --no-build
       - run: npm run test:stack
+      - name: Browser tests against the web container
+        run: |
+          npm exec -w apps/web -- playwright install --with-deps --no-shell chromium
+          npm run test:browser
       - if: failure()
         run: docker compose logs
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
 
       - if: github.event_name == 'push'
         uses: docker/login-action@v4
@@ -135,6 +172,7 @@ jobs:
           TAGS: |
             ${{ steps.meta-api.outputs.tags }}
             ${{ steps.meta-migrate.outputs.tags }}
+            ${{ steps.meta-web.outputs.tags }}
         run: |
           for tag in $TAGS; do
             docker push "$tag"
@@ -149,7 +187,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment:
       name: production
-      url: ${{ steps.deploy.outputs.api-url }}
+      url: ${{ steps.deploy.outputs.web-url }}
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -195,12 +233,16 @@ jobs:
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
         run: |
-          api_url=$(az deployment group create -g "$RESOURCE_GROUP" -n "release-$IMAGE_TAG" \
-            -p infra/main.bicepparam --query properties.outputs.apiUrl.value -o tsv)
-          echo "api-url=$api_url" >> "$GITHUB_OUTPUT"
+          outputs=$(az deployment group create -g "$RESOURCE_GROUP" -n "release-$IMAGE_TAG" \
+            -p infra/main.bicepparam --query properties.outputs -o json)
+          echo "api-url=$(jq -r .apiUrl.value <<< "$outputs")" >> "$GITHUB_OUTPUT"
+          echo "web-url=$(jq -r .webUrl.value <<< "$outputs")" >> "$GITHUB_OUTPUT"
 
       # The app scales to zero, so the first request may wait for a cold start.
       - name: Smoke test
         env:
           API_URL: ${{ steps.deploy.outputs.api-url }}
-        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors "$API_URL/readyz"
+          WEB_URL: ${{ steps.deploy.outputs.web-url }}
+        run: |
+          curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors "$API_URL/readyz"
+          curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors "$WEB_URL/members" -o /dev/null

@@ -140,7 +140,10 @@ function send(res, status, body, headers = {}) {
 const escapeHtml = (value) =>
   value.replace(
     /[&<>"']/g,
-    (c) => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": "'" })[c],
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        c
+      ],
   );
 
 function signInPage(url) {

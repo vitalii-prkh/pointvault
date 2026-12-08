@@ -1,5 +1,5 @@
-# Local stack. `npm run db:up` starts only the databases (for `npm run dev:api` and the e2e tests);
-# `npm run stack:up` also builds and starts the API and the web console.
+# Local stack. `npm run db:up` starts the databases and the mock Entra ID (for `npm run dev:api`, `npm run dev:web`
+# and the e2e tests); `npm run stack:up` also builds and starts the API and the web console.
 name: pointvault
 
 services:
@@ -28,6 +28,30 @@ services:
       - mongo-data:/data/db
     healthcheck:
       test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand("ping").ok']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Stand-in for Microsoft Entra ID (sign-in and tokens), for local runs and tests only. Browsers, the console and
+  # the API all reach it as http://entra.localhost:4010: *.localhost is loopback on the host, and the alias below
+  # resolves it inside the compose network. That one address is also the issuer in every token.
+  entra:
+    image: node:24.22.3-alpine
+    command: ['node', '/app/server.mjs']
+    volumes:
+      - ./tools/mock-entra:/app:ro
+    ports:
+      - '4010:4010'
+    networks:
+      default:
+        aliases:
+          - entra.localhost
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4010/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 5s
       timeout: 3s
       retries: 10
@@ -63,6 +87,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      entra:
+        condition: service_healthy
     # Compose-level check uses /readyz, so `up --wait` returns only when the API can reach both databases.
     healthcheck:
       test:
@@ -84,6 +110,13 @@ services:
     image: pointvault-web:local
     environment:
       API_URL: http://api:3000
+      BETTER_AUTH_URL: http://localhost:${WEB_PORT:-3001}
+      # Local only. Azure gets a random secret from GitHub.
+      BETTER_AUTH_SECRET: local-development-secret-not-for-production
+      AUTH_AUTHORITY: http://entra.localhost:4010
+      AUTH_TENANT_ID: 00000000-0000-4000-8000-00000000e17a
+      AUTH_CLIENT_ID: 00000000-0000-4000-8000-0000000c11e7
+      AUTH_CLIENT_SECRET: mock-entra-secret
     ports:
       - '${WEB_PORT:-3001}:3001'
     depends_on:

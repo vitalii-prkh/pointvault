@@ -9,7 +9,7 @@
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
-    "db:up": "docker compose up -d --wait postgres mongo",
+    "db:up": "docker compose up -d --wait postgres mongo entra",
     "db:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w apps/api",
     "stack:up": "docker compose up -d --build --wait",
